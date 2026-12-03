@@ -1,5 +1,5 @@
-name: flutter_job_tracker
-description: A small app to keep track of job applications and their status.
+name: next_round
+description: NextRound - a small app to keep track of job applications and what to improve.
 publish_to: 'none'
 version: 1.0.0+1
 
