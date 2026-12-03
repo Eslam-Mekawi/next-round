@@ -190,7 +190,14 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
               children: [
                 _buildSummary(),
                 _buildFilterRow(),
-                Expanded(child: _buildList(visible)),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: visible.isEmpty
+                        ? const _EmptyState(key: ValueKey('empty'))
+                        : _buildList(visible),
+                  ),
+                ),
               ],
             ),
     );
@@ -204,25 +211,45 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Card(
         elevation: 0,
-        color: theme.colorScheme.primaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primaryContainer,
+                theme.colorScheme.secondaryContainer,
+              ],
+            ),
+          ),
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${_applications.length} applications',
-                  style: theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
+              Text(
+                '${_applications.length} applications',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   for (final status in ApplicationStatus.values)
                     Column(
                       children: [
-                        Text(
-                          '${counts[status]}',
-                          style: theme.textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                        // The number grows in when it changes.
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          transitionBuilder: (child, animation) =>
+                              ScaleTransition(scale: animation, child: child),
+                          child: Text(
+                            '${counts[status]}',
+                            key: ValueKey('${status.name}-${counts[status]}'),
+                            style: theme.textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(statusLabel(status),
@@ -263,89 +290,107 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
 
   /// The list of applications, or a short message when it is empty.
   Widget _buildList(List<JobApplication> visible) {
-    if (visible.isEmpty) return const _EmptyState();
+    if (visible.isEmpty) return const _EmptyState(key: ValueKey('empty'));
     final now = DateTime.now();
     return ListView.separated(
+      key: const ValueKey('list'),
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
       itemCount: visible.length,
       separatorBuilder: (context, index) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final application = visible[index];
-        final color = statusColor(application.status);
-        // true when this company never answered for a long time.
-        final quiet = application.isQuiet(now, _quietDays);
-        return Dismissible(
-          key: ObjectKey(application),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
+      itemBuilder: (context, index) => _FadeSlideIn(
+        index: index,
+        child: _buildTile(visible[index], now),
+      ),
+    );
+  }
+
+  /// One application card.
+  Widget _buildTile(JobApplication application, DateTime now) {
+    final color = statusColor(application.status);
+    // true when this company never answered for a long time.
+    final quiet = application.isQuiet(now, _quietDays);
+    return Dismissible(
+      key: ObjectKey(application),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: Colors.red.shade400,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      onDismissed: (_) => _delete(application),
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 1,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          // Tapping a row opens the same form with the old values.
+          onTap: () => _showEditor(index: _applications.indexOf(application)),
+          leading: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.red.shade400,
-              borderRadius: BorderRadius.circular(12),
+              color: color.withOpacity(0.15),
+              shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.delete, color: Colors.white),
+            child: Icon(iconForStatus(application.status), color: color),
           ),
-          onDismissed: (_) => _delete(application),
-          child: Card(
-            margin: EdgeInsets.zero,
-            child: ListTile(
-              // Tapping a row opens the same form with the old values.
-              onTap: () =>
-                  _showEditor(index: _applications.indexOf(application)),
-              leading: CircleAvatar(
-                backgroundColor: color.withOpacity(0.15),
-                child: Icon(iconForStatus(application.status), color: color),
-              ),
-              title: Text(application.company),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(application.role),
-                  const SizedBox(height: 2),
-                  Text('Applied ${formatDate(application.dateApplied)}'),
-                  if (application.reason.trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Reason: ${application.reason.trim()}',
-                        style: const TextStyle(fontStyle: FontStyle.italic),
-                      ),
-                    ),
-                  if (quiet)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'No reply for ${application.daysWaiting(now)} days',
-                        style: const TextStyle(
-                          color: Colors.orange,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              isThreeLine: true,
-              trailing: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  statusLabel(application.status),
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+          title: Text(
+            application.company,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(application.role),
+              const SizedBox(height: 2),
+              Text('Applied ${formatDate(application.dateApplied)}'),
+              if (application.reason.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Reason: ${application.reason.trim()}',
+                    style: const TextStyle(fontStyle: FontStyle.italic),
                   ),
                 ),
+              if (quiet)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'No reply for ${application.daysWaiting(now)} days',
+                    style: const TextStyle(
+                      color: Colors.orange,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          isThreeLine: true,
+          trailing: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              statusLabel(application.status),
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -502,21 +547,71 @@ class _ApplicationDialogState extends State<ApplicationDialog> {
 
 /// The screen we show when the list is empty.
 class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+  const _EmptyState({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.work_outline, size: 56, color: Colors.grey),
-          const SizedBox(height: 12),
-          const Text('No applications yet'),
-          const SizedBox(height: 4),
-          const Text('Tap "Add application" after you apply somewhere.'),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.work_outline,
+                size: 40,
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('No applications yet', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              'Tap "Add application" after you apply somewhere.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Fades a row in and moves it up a little when the list appears.
+/// The rows come one after another, because each row waits a bit longer.
+class _FadeSlideIn extends StatelessWidget {
+  const _FadeSlideIn({required this.index, required this.child});
+
+  /// The place of the row in the list. It makes the delay longer
+  /// for every row.
+  final int index;
+
+  /// The row we animate.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final delay = (index * 30).clamp(0, 300).toInt();
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 220 + delay),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, (1 - value) * 14),
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 }
