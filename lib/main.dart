@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'application.dart';
 import 'application_storage.dart';
+import 'insights_page.dart';
 
 void main() {
   runApp(const JobTrackerApp());
@@ -68,6 +69,15 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   /// Every application, as it is saved on the device.
   final List<JobApplication> _applications = [];
 
+  /// The status we show now. null means "All".
+  ApplicationStatus? _filter;
+
+  /// true when the oldest application is shown first.
+  bool _oldestFirst = false;
+
+  /// How many days without an answer we call "quiet".
+  static const int _quietDays = 14;
+
   /// true while the saved applications are still loading.
   bool _loading = true;
 
@@ -91,10 +101,14 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   /// Saves the list after every change.
   Future<void> _save() => _storage.save(_applications);
 
-  /// The applications we show now, newest first.
+  /// The applications we show now, after the filter and the sort.
   List<JobApplication> get _visible {
-    final list = List<JobApplication>.of(_applications);
-    list.sort((a, b) => b.dateApplied.compareTo(a.dateApplied));
+    final list = _filter == null
+        ? List<JobApplication>.of(_applications)
+        : _applications.where((a) => a.status == _filter).toList();
+    list.sort((a, b) => _oldestFirst
+        ? a.dateApplied.compareTo(b.dateApplied)
+        : b.dateApplied.compareTo(a.dateApplied));
     return list;
   }
 
@@ -141,7 +155,30 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   Widget build(BuildContext context) {
     final visible = _visible;
     return Scaffold(
-      appBar: AppBar(title: const Text('Job Applications')),
+      appBar: AppBar(
+        title: const Text('Job Applications'),
+        actions: [
+          // One tap changes the order of the list.
+          IconButton(
+            icon: const Icon(Icons.swap_vert),
+            tooltip: _oldestFirst ? 'Newest first' : 'Oldest first',
+            onPressed: () => setState(() => _oldestFirst = !_oldestFirst),
+          ),
+          // Opens the screen with the reasons that keep coming back.
+          IconButton(
+            icon: const Icon(Icons.insights),
+            tooltip: 'What to improve',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) =>
+                      InsightsPage(applications: _applications),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showEditor(),
         icon: const Icon(Icons.add),
@@ -152,6 +189,7 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
           : Column(
               children: [
                 _buildSummary(),
+                _buildFilterRow(),
                 Expanded(child: _buildList(visible)),
               ],
             ),
@@ -200,9 +238,33 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
     );
   }
 
+  /// A row of buttons to show one status, or All.
+  Widget _buildFilterRow() {
+    final options = <ApplicationStatus?>[null, ...ApplicationStatus.values];
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          for (final option in options)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(option == null ? 'All' : statusLabel(option)),
+                selected: _filter == option,
+                onSelected: (_) => setState(() => _filter = option),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// The list of applications, or a short message when it is empty.
   Widget _buildList(List<JobApplication> visible) {
     if (visible.isEmpty) return const _EmptyState();
+    final now = DateTime.now();
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
       itemCount: visible.length,
@@ -210,6 +272,8 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
       itemBuilder: (context, index) {
         final application = visible[index];
         final color = statusColor(application.status);
+        // true when this company never answered for a long time.
+        final quiet = application.isQuiet(now, _quietDays);
         return Dismissible(
           key: ObjectKey(application),
           direction: DismissDirection.endToStart,
@@ -240,6 +304,25 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
                   Text(application.role),
                   const SizedBox(height: 2),
                   Text('Applied ${formatDate(application.dateApplied)}'),
+                  if (application.reason.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Reason: ${application.reason.trim()}',
+                        style: const TextStyle(fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  if (quiet)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'No reply for ${application.daysWaiting(now)} days',
+                        style: const TextStyle(
+                          color: Colors.orange,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               isThreeLine: true,
@@ -281,6 +364,7 @@ class ApplicationDialog extends StatefulWidget {
 class _ApplicationDialogState extends State<ApplicationDialog> {
   late final TextEditingController _company;
   late final TextEditingController _role;
+  late final TextEditingController _reason;
   late ApplicationStatus _status;
   late DateTime _date;
 
@@ -291,6 +375,7 @@ class _ApplicationDialogState extends State<ApplicationDialog> {
     final old = widget.application;
     _company = TextEditingController(text: old?.company ?? '');
     _role = TextEditingController(text: old?.role ?? '');
+    _reason = TextEditingController(text: old?.reason ?? '');
     _status = old?.status ?? ApplicationStatus.applied;
     _date = old?.dateApplied ?? DateTime.now();
   }
@@ -299,6 +384,7 @@ class _ApplicationDialogState extends State<ApplicationDialog> {
   void dispose() {
     _company.dispose();
     _role.dispose();
+    _reason.dispose();
     super.dispose();
   }
 
@@ -330,6 +416,7 @@ class _ApplicationDialogState extends State<ApplicationDialog> {
         role: role,
         dateApplied: _date,
         status: _status,
+        reason: _reason.text.trim(),
       ),
     );
   }
@@ -374,6 +461,15 @@ class _ApplicationDialogState extends State<ApplicationDialog> {
               onChanged: (value) {
                 if (value != null) setState(() => _status = value);
               },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _reason,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Reason or feedback (optional)',
+                hintText: 'For example: weak English',
+              ),
             ),
             const SizedBox(height: 12),
             Row(
