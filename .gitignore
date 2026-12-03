@@ -1,0 +1,9 @@
+# Flutter and Dart files that should not be on GitHub.
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
