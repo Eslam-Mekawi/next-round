@@ -1,0 +1,426 @@
+import 'package:flutter/material.dart';
+
+import 'application.dart';
+import 'application_storage.dart';
+
+void main() {
+  runApp(const JobTrackerApp());
+}
+
+/// The root of the app: it sets the colors and opens the list of applications.
+class JobTrackerApp extends StatelessWidget {
+  const JobTrackerApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'NextRound',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        useMaterial3: true,
+      ),
+      home: const ApplicationsPage(),
+    );
+  }
+}
+
+/// The color we use for each status.
+Color statusColor(ApplicationStatus status) {
+  switch (status) {
+    case ApplicationStatus.applied:
+      return Colors.blue;
+    case ApplicationStatus.replied:
+      return Colors.orange;
+    case ApplicationStatus.interview:
+      return Colors.green;
+    case ApplicationStatus.rejected:
+      return Colors.grey;
+  }
+}
+
+/// A small picture for each status.
+IconData iconForStatus(ApplicationStatus status) {
+  switch (status) {
+    case ApplicationStatus.applied:
+      return Icons.send;
+    case ApplicationStatus.replied:
+      return Icons.mark_email_read;
+    case ApplicationStatus.interview:
+      return Icons.groups;
+    case ApplicationStatus.rejected:
+      return Icons.block;
+  }
+}
+
+/// The main screen: a summary of the statuses, the filter and the list.
+class ApplicationsPage extends StatefulWidget {
+  const ApplicationsPage({super.key});
+
+  @override
+  State<ApplicationsPage> createState() => _ApplicationsPageState();
+}
+
+class _ApplicationsPageState extends State<ApplicationsPage> {
+  /// Handles saving and loading the applications on the device.
+  final ApplicationStorage _storage = ApplicationStorage();
+
+  /// Every application, as it is saved on the device.
+  final List<JobApplication> _applications = [];
+
+  /// true while the saved applications are still loading.
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// Reads the saved applications when the screen opens.
+  Future<void> _load() async {
+    final saved = await _storage.load();
+    setState(() {
+      _applications
+        ..clear()
+        ..addAll(saved);
+      _loading = false;
+    });
+  }
+
+  /// Saves the list after every change.
+  Future<void> _save() => _storage.save(_applications);
+
+  /// The applications we show now, newest first.
+  List<JobApplication> get _visible {
+    final list = List<JobApplication>.of(_applications);
+    list.sort((a, b) => b.dateApplied.compareTo(a.dateApplied));
+    return list;
+  }
+
+  /// Opens the form to add an application, or to change one
+  /// when [index] is given.
+  Future<void> _showEditor({int? index}) async {
+    final result = await showDialog<JobApplication>(
+      context: context,
+      builder: (context) => ApplicationDialog(
+        application: index == null ? null : _applications[index],
+      ),
+    );
+    if (result == null) return;
+    setState(() {
+      if (index == null) {
+        _applications.add(result); // a new application
+      } else {
+        _applications[index] = result; // the same one, with new values
+      }
+    });
+    await _save();
+  }
+
+  /// Removes one application and shows an Undo button for a few seconds.
+  void _delete(JobApplication application) {
+    final index = _applications.indexOf(application);
+    setState(() => _applications.remove(application));
+    _save();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Deleted ${application.company}'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            setState(() => _applications.insert(index, application));
+            _save();
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _visible;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Job Applications')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showEditor(),
+        icon: const Icon(Icons.add),
+        label: const Text('Add application'),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                _buildSummary(),
+                Expanded(child: _buildList(visible)),
+              ],
+            ),
+    );
+  }
+
+  /// A small card with the number of applications in each status.
+  Widget _buildSummary() {
+    final theme = Theme.of(context);
+    final counts = countByStatus(_applications);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: Card(
+        elevation: 0,
+        color: theme.colorScheme.primaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${_applications.length} applications',
+                  style: theme.textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final status in ApplicationStatus.values)
+                    Column(
+                      children: [
+                        Text(
+                          '${counts[status]}',
+                          style: theme.textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(statusLabel(status),
+                            style: theme.textTheme.labelSmall),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The list of applications, or a short message when it is empty.
+  Widget _buildList(List<JobApplication> visible) {
+    if (visible.isEmpty) return const _EmptyState();
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
+      itemCount: visible.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final application = visible[index];
+        final color = statusColor(application.status);
+        return Dismissible(
+          key: ObjectKey(application),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 20),
+            decoration: BoxDecoration(
+              color: Colors.red.shade400,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.delete, color: Colors.white),
+          ),
+          onDismissed: (_) => _delete(application),
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              // Tapping a row opens the same form with the old values.
+              onTap: () =>
+                  _showEditor(index: _applications.indexOf(application)),
+              leading: CircleAvatar(
+                backgroundColor: color.withOpacity(0.15),
+                child: Icon(iconForStatus(application.status), color: color),
+              ),
+              title: Text(application.company),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(application.role),
+                  const SizedBox(height: 2),
+                  Text('Applied ${formatDate(application.dateApplied)}'),
+                ],
+              ),
+              isThreeLine: true,
+              trailing: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  statusLabel(application.status),
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The form we show to add a new application, or to change one.
+class ApplicationDialog extends StatefulWidget {
+  const ApplicationDialog({super.key, this.application});
+
+  /// When this is not null, the form starts with the old values.
+  final JobApplication? application;
+
+  @override
+  State<ApplicationDialog> createState() => _ApplicationDialogState();
+}
+
+class _ApplicationDialogState extends State<ApplicationDialog> {
+  late final TextEditingController _company;
+  late final TextEditingController _role;
+  late ApplicationStatus _status;
+  late DateTime _date;
+
+  @override
+  void initState() {
+    super.initState();
+    // Empty for a new application, or the old values when we edit one.
+    final old = widget.application;
+    _company = TextEditingController(text: old?.company ?? '');
+    _role = TextEditingController(text: old?.role ?? '');
+    _status = old?.status ?? ApplicationStatus.applied;
+    _date = old?.dateApplied ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _company.dispose();
+    _role.dispose();
+    super.dispose();
+  }
+
+  /// Opens the calendar so the day of the application can be changed.
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  /// Checks the two text fields, then closes the form with the application.
+  void _submit() {
+    final company = _company.text.trim();
+    final role = _role.text.trim();
+    if (company.isEmpty || role.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Write the company and the role')),
+      );
+      return;
+    }
+    Navigator.pop(
+      context,
+      JobApplication(
+        company: company,
+        role: role,
+        dateApplied: _date,
+        status: _status,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        widget.application == null ? 'New application' : 'Edit application',
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _company,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Company',
+                hintText: 'Vodafone',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _role,
+              decoration: const InputDecoration(
+                labelText: 'Role',
+                hintText: 'Flutter developer',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<ApplicationStatus>(
+              value: _status,
+              decoration: const InputDecoration(labelText: 'Status'),
+              items: [
+                for (final status in ApplicationStatus.values)
+                  DropdownMenuItem(
+                    value: status,
+                    child: Text(statusLabel(status)),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _status = value);
+              },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Text('Applied on:'),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: _pickDate,
+                  icon: const Icon(Icons.event, size: 18),
+                  label: Text(formatDate(_date)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(widget.application == null ? 'Add' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The screen we show when the list is empty.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.work_outline, size: 56, color: Colors.grey),
+          const SizedBox(height: 12),
+          const Text('No applications yet'),
+          const SizedBox(height: 4),
+          const Text('Tap "Add application" after you apply somewhere.'),
+        ],
+      ),
+    );
+  }
+}
