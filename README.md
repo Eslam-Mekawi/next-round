@@ -12,7 +12,8 @@ into a list of things to work on before the next application.
 - Add an application with the company, the role, the date and the status
   (Applied, Replied, Interview, Rejected)
 - A summary card counts how many applications are in each status
-- Filter the list by status, and sort it newest first or oldest first
+- Filter the list by status, search by company or role, and sort it newest
+  first or oldest first
 - An application with no answer for 14 days shows a warning, so nothing goes quiet
 - Write the reason or the feedback on any application
 - A "What to improve" screen collects the reasons that repeat, the most
