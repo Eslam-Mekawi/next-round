@@ -75,6 +75,12 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   /// true when the oldest application is shown first.
   bool _oldestFirst = false;
 
+  /// The text typed in the search box. Empty means "show all".
+  String _search = '';
+
+  /// Lets us read and clear the search box.
+  final TextEditingController _searchController = TextEditingController();
+
   /// How many days without an answer we call "quiet".
   static const int _quietDays = 14;
 
@@ -101,11 +107,25 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   /// Saves the list after every change.
   Future<void> _save() => _storage.save(_applications);
 
-  /// The applications we show now, after the filter and the sort.
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// The applications we show now, after the filter, the search and the sort.
   List<JobApplication> get _visible {
-    final list = _filter == null
+    final text = _search.trim().toLowerCase();
+    var list = _filter == null
         ? List<JobApplication>.of(_applications)
         : _applications.where((a) => a.status == _filter).toList();
+    if (text.isNotEmpty) {
+      list = list
+          .where((a) =>
+              a.company.toLowerCase().contains(text) ||
+              a.role.toLowerCase().contains(text))
+          .toList();
+    }
     list.sort((a, b) => _oldestFirst
         ? a.dateApplied.compareTo(b.dateApplied)
         : b.dateApplied.compareTo(a.dateApplied));
@@ -190,6 +210,7 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
               children: [
                 _buildSummary(),
                 _buildFilterRow(),
+                _buildSearchBox(),
                 Expanded(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
@@ -284,6 +305,33 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// A small box to find an application by the company or the role.
+  Widget _buildSearchBox() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (value) => setState(() => _search = value),
+        decoration: InputDecoration(
+          hintText: 'Search company or role',
+          isDense: true,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _search.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.clear),
+                  tooltip: 'Clear search',
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _search = '');
+                  },
+                ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
       ),
     );
   }
