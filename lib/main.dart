@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'application.dart';
+import 'application_detail.dart';
 import 'application_dialog.dart';
 import 'application_storage.dart';
 import 'insights_page.dart';
@@ -125,18 +126,42 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
     await _save();
   }
 
+  /// Opens the details page for one application.
+  Future<void> _openDetail(JobApplication application) async {
+    final index = _applications.indexOf(application);
+    if (index == -1) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => ApplicationDetailPage(
+          application: application,
+          onSave: (updated) {
+            setState(() => _applications[index] = updated);
+            _save();
+          },
+          onDelete: () => _deleteAt(index),
+        ),
+      ),
+    );
+  }
+
   /// Removes one application and shows an Undo button for a few seconds.
   void _delete(JobApplication application) {
-    final index = _applications.indexOf(application);
+    _deleteAt(_applications.indexOf(application));
+  }
+
+  /// Removes the application at [index] and offers Undo.
+  void _deleteAt(int index) {
+    if (index < 0 || index >= _applications.length) return;
+    final removed = _applications[index];
     setState(() => _applications.removeAt(index));
     _save();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Deleted ${application.company}'),
+        content: Text('Deleted ${removed.company}'),
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {
-            setState(() => _applications.insert(index, application));
+            setState(() => _applications.insert(index, removed));
             _save();
           },
         ),
@@ -351,8 +376,8 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
         child: ListTile(
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          // Tapping a row opens the same form with the old values.
-          onTap: () => _showEditor(index: _applications.indexOf(application)),
+          // Tapping a row opens its details page.
+          onTap: () => _openDetail(application),
           leading: AnimatedContainer(
             duration: const Duration(milliseconds: 250),
             padding: const EdgeInsets.all(10),
