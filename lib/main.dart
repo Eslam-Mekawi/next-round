@@ -26,34 +26,6 @@ class JobTrackerApp extends StatelessWidget {
   }
 }
 
-/// The color we use for each status.
-Color statusColor(ApplicationStatus status) {
-  switch (status) {
-    case ApplicationStatus.applied:
-      return Colors.blue;
-    case ApplicationStatus.replied:
-      return Colors.orange;
-    case ApplicationStatus.interview:
-      return Colors.green;
-    case ApplicationStatus.rejected:
-      return Colors.grey;
-  }
-}
-
-/// A small picture for each status.
-IconData iconForStatus(ApplicationStatus status) {
-  switch (status) {
-    case ApplicationStatus.applied:
-      return Icons.send;
-    case ApplicationStatus.replied:
-      return Icons.mark_email_read;
-    case ApplicationStatus.interview:
-      return Icons.groups;
-    case ApplicationStatus.rejected:
-      return Icons.block;
-  }
-}
-
 /// The main screen: a summary of the statuses, the filter and the list.
 class ApplicationsPage extends StatefulWidget {
   const ApplicationsPage({super.key});
