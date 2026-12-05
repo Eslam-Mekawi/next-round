@@ -18,7 +18,9 @@ into a list of things to work on before the next application.
 - Write the reason or the feedback on any application
 - A "What to improve" screen collects the reasons that repeat, the most
   frequent first, so the same mistake is not repeated
-- Tap an application to change it; swipe it to the left to delete it, with Undo
+- Tap an application to open its details: every field, the reason, and the
+  buttons to change it or delete it from there
+- Swipe an application to the left to delete it, with Undo
 - Everything is saved on the device (shared_preferences)
 
 ## Run it
@@ -30,11 +32,13 @@ into a list of things to work on before the next application.
 
 ## Project layout
 
-- `lib/main.dart`: the screen, the list and the form
+- `lib/main.dart`: the screen, the list and the summary
 - `lib/application.dart`: the JobApplication model, the status list and small helpers
+- `lib/application_dialog.dart`: the form to add an application or change one
+- `lib/application_detail.dart`: the details page for one application
 - `lib/application_storage.dart`: saving and loading the applications on the device
 - `lib/insights_page.dart`: the screen with the reasons that keep coming back
-- `test/application_test.dart`: unit tests for the model
+- `test/application_test.dart`: unit tests for the model and the small helpers
 
 ## Status
 
