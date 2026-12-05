@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:next_round/application.dart';
@@ -129,5 +130,28 @@ void main() {
   test('topReasons returns an empty list when nobody wrote a reason', () {
     final list = [JobApplication(company: 'A', role: 'Developer')];
     expect(topReasons(list), isEmpty);
+  });
+
+  test('waitingText says how long ago I applied', () {
+    final app = JobApplication(
+      company: 'Vodafone',
+      role: 'Flutter developer',
+      dateApplied: DateTime(2026, 12, 1),
+    );
+    expect(waitingText(app, DateTime(2026, 12, 1)), 'Applied today');
+    expect(waitingText(app, DateTime(2026, 12, 2)), 'Applied 1 day ago');
+    expect(waitingText(app, DateTime(2026, 12, 13)), 'Applied 12 days ago');
+  });
+
+  test('every status has its own color and its own icon', () {
+    final colors = ApplicationStatus.values.map(statusColor).toSet();
+    final icons = ApplicationStatus.values.map(iconForStatus).toSet();
+    expect(colors.length, ApplicationStatus.values.length);
+    expect(icons.length, ApplicationStatus.values.length);
+  });
+
+  test('a rejection is grey and an interview shows people', () {
+    expect(statusColor(ApplicationStatus.rejected), Colors.grey);
+    expect(iconForStatus(ApplicationStatus.interview), Icons.groups);
   });
 }
