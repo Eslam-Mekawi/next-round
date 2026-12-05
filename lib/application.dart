@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 /// The state of one job application.
 enum ApplicationStatus { applied, replied, interview, rejected }
 
@@ -152,4 +154,41 @@ List<ReasonCount> topReasons(List<JobApplication> list) {
     return a.reason.toLowerCase().compareTo(b.reason.toLowerCase());
   });
   return result;
+}
+
+/// The color we use for each status.
+Color statusColor(ApplicationStatus status) {
+  switch (status) {
+    case ApplicationStatus.applied:
+      return Colors.blue;
+    case ApplicationStatus.replied:
+      return Colors.orange;
+    case ApplicationStatus.interview:
+      return Colors.green;
+    case ApplicationStatus.rejected:
+      return Colors.grey;
+  }
+}
+
+/// A small picture for each status.
+IconData iconForStatus(ApplicationStatus status) {
+  switch (status) {
+    case ApplicationStatus.applied:
+      return Icons.send;
+    case ApplicationStatus.replied:
+      return Icons.mark_email_read;
+    case ApplicationStatus.interview:
+      return Icons.groups;
+    case ApplicationStatus.rejected:
+      return Icons.block;
+  }
+}
+
+/// A short text about the waiting time, for example "Applied today",
+/// "Applied 1 day ago" or "Applied 12 days ago".
+String waitingText(JobApplication application, DateTime now) {
+  final days = application.daysWaiting(now);
+  if (days <= 0) return 'Applied today';
+  if (days == 1) return 'Applied 1 day ago';
+  return 'Applied $days days ago';
 }
